@@ -373,3 +373,84 @@ func TestServiceSchema_PostgresParameters(t *testing.T) {
 		t.Fatalf("expected key and value validators, got %d", len(mapAttr.Validators))
 	}
 }
+
+// TestServiceSchema_HostnamePreservedWhenPrivateLinkChanges verifies that
+// attaching or detaching Private Link connections keeps hostname stable.
+func TestServiceSchema_HostnamePreservedWhenPrivateLinkChanges(t *testing.T) {
+	s := getServiceSchema(t)
+	hostnameAttr, ok := s.Attributes["hostname"].(schema.StringAttribute)
+	if !ok {
+		t.Fatal("hostname attribute is not a StringAttribute")
+	}
+
+	setType := tftypes.Set{ElementType: tftypes.String}
+	stateRaw := buildTFValues(t, s, map[string]tftypes.Value{
+		"hostname":                        tftypes.NewValue(tftypes.String, "svc.proj.tsdb.cloud.timescale.com"),
+		"private_endpoint_connection_ids": tftypes.NewValue(setType, []tftypes.Value{}),
+	})
+	planRaw := buildTFValues(t, s, map[string]tftypes.Value{
+		"hostname":                        tftypes.NewValue(tftypes.String, tftypes.UnknownValue),
+		"private_endpoint_connection_ids": tftypes.NewValue(setType, []tftypes.Value{tftypes.NewValue(tftypes.String, "conn-1")}),
+	})
+
+	req := planmodifier.StringRequest{
+		PlanValue:  types.StringUnknown(),
+		StateValue: types.StringValue("svc.proj.tsdb.cloud.timescale.com"),
+		State:      tfsdk.State{Schema: s, Raw: stateRaw},
+		Plan:       tfsdk.Plan{Schema: s, Raw: planRaw},
+	}
+	resp := &planmodifier.StringResponse{PlanValue: req.PlanValue}
+
+	for _, mod := range hostnameAttr.PlanModifiers {
+		mod.PlanModifyString(context.Background(), req, resp)
+	}
+
+	if resp.PlanValue.IsUnknown() {
+		t.Fatal("hostname must stay known when private_endpoint_connection_ids changes")
+	}
+	if resp.PlanValue.ValueString() != "svc.proj.tsdb.cloud.timescale.com" {
+		t.Errorf("hostname should be preserved, got %q", resp.PlanValue.ValueString())
+	}
+}
+
+// TestServiceSchema_PortsRefreshOnPrivateLinkChange verifies that primary,
+// replica, and pooler ports become unknown when private_endpoint_connection_ids
+// changes.
+func TestServiceSchema_PortsRefreshOnPrivateLinkChange(t *testing.T) {
+	s := getServiceSchema(t)
+	setType := tftypes.Set{ElementType: tftypes.String}
+
+	for _, attr := range []string{"port", "replica_port", "pooler_port"} {
+		t.Run(attr, func(t *testing.T) {
+			portAttr, ok := s.Attributes[attr].(schema.Int64Attribute)
+			if !ok {
+				t.Fatalf("%s attribute is not an Int64Attribute", attr)
+			}
+
+			stateRaw := buildTFValues(t, s, map[string]tftypes.Value{
+				attr:                              tftypes.NewValue(tftypes.Number, 5432),
+				"private_endpoint_connection_ids": tftypes.NewValue(setType, []tftypes.Value{}),
+			})
+			planRaw := buildTFValues(t, s, map[string]tftypes.Value{
+				attr:                              tftypes.NewValue(tftypes.Number, tftypes.UnknownValue),
+				"private_endpoint_connection_ids": tftypes.NewValue(setType, []tftypes.Value{tftypes.NewValue(tftypes.String, "conn-1")}),
+			})
+
+			req := planmodifier.Int64Request{
+				PlanValue:  types.Int64Unknown(),
+				StateValue: types.Int64Value(5432),
+				State:      tfsdk.State{Schema: s, Raw: stateRaw},
+				Plan:       tfsdk.Plan{Schema: s, Raw: planRaw},
+			}
+			resp := &planmodifier.Int64Response{PlanValue: req.PlanValue}
+
+			for _, mod := range portAttr.PlanModifiers {
+				mod.PlanModifyInt64(context.Background(), req, resp)
+			}
+
+			if !resp.PlanValue.IsUnknown() {
+				t.Errorf("%s should be unknown when private_endpoint_connection_ids changes, got %d", attr, resp.PlanValue.ValueInt64())
+			}
+		})
+	}
+}

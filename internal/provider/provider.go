@@ -133,6 +133,9 @@ func (p *timescaleProvider) DataSources(ctx context.Context) []func() datasource
 		NewProductsDataSource,
 		NewServiceDataSource,
 		NewVpcsDataSource,
+		NewPrivateLinkAvailableRegionsDataSource,
+		NewPrivateLinkRegionDataSource,
+		NewPrivateLinkConnectionDataSource,
 	}
 }
 
@@ -148,5 +151,6 @@ func (p *timescaleProvider) Resources(ctx context.Context) []func() resource.Res
 		NewLogExporterResource,
 		NewConnectorS3Resource,
 		NewConnectorSrcPostgresResource,
+		NewPrivateLinkConnectionResource,
 	}
 }

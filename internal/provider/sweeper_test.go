@@ -33,6 +33,11 @@ func init() {
 		Dependencies: []string{"timescale_services"},
 		F:            sweepIPAllowLists,
 	})
+	resource.AddTestSweepers("timescale_privatelink_connection", &resource.Sweeper{
+		Name:         "timescale_privatelink_connection",
+		Dependencies: []string{"timescale_services"},
+		F:            sweepPrivateLinkConnections,
+	})
 }
 
 // sweepServices finds and deletes any services named with the acceptance test prefix,
@@ -129,6 +134,33 @@ func sweepIPAllowLists(_ string) error {
 			log.Printf("Error deleting IP allow list %d: %s", l.ListID, err)
 		}
 	}
+	return nil
+}
+
+func sweepPrivateLinkConnections(_ string) error {
+	log.Printf("Sweeper starting for Private Link connections...")
+	c, err := createSweepClient()
+	if err != nil {
+		return fmt.Errorf("error creating client: %s", err)
+	}
+
+	ctx := context.Background()
+
+	connections, err := c.ListPrivateLinkConnections(ctx, "")
+	if err != nil {
+		return fmt.Errorf("error retrieving Private Link connections: %s", err)
+	}
+
+	for _, conn := range connections {
+		if !strings.HasPrefix(conn.Name, "test-") {
+			continue
+		}
+		log.Printf("Rejecting Private Link connection %s (%s)", conn.Name, conn.ConnectionID)
+		if err := c.DeletePrivateLinkConnection(ctx, conn.ConnectionID); err != nil {
+			log.Printf("Error rejecting Private Link connection %s: %s", conn.Name, err)
+		}
+	}
+
 	return nil
 }
 

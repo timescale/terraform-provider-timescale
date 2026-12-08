@@ -1,8 +1,7 @@
 ## 2.17.0 (December 8, 2026)
 
-ENHANCEMENTS:
-- `timescale_connector_src_postgres` now sends its `service_id` when it creates the source configuration for the connector. No configuration change is needed.
-- Update Go to 1.27.4 and `golang.org/x/crypto` to v0.59.0.
+BUG FIXES:
+- Keep `timescale_connector_src_postgres` compatible with an upcoming API change: the resource now sends its `service_id` when it creates the source configuration for the connector. No configuration change is needed.
 
 
 ## 2.16.0 (November 10, 2026)

@@ -371,6 +371,7 @@ func (r *connectorSrcPostgresResource) Create(ctx context.Context, req resource.
 	// Step 3: Create PgSrc config
 	pgSrcConfig, err := r.client.CreatePgSrcConfig(
 		ctx,
+		serviceID,
 		plan.Name.ValueString(),
 		connectionString,
 		sshTunnelID,

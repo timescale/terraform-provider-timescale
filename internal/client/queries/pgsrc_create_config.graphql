@@ -1,8 +1,9 @@
-mutation CreatePgSrcConfig($projectId: String!, $name: String!, $connectionString: String!, $sshTunnelId: String) {
+mutation CreatePgSrcConfig($projectId: String!, $serviceId: String, $name: String!, $connectionString: String!, $sshTunnelId: String) {
     connectors {
         createPgSrcConfig(
             data: {
                 projectId: $projectId
+                serviceId: $serviceId
                 name: $name
                 connectionString: $connectionString
                 sshTunnelId: $sshTunnelId

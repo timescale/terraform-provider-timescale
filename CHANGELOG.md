@@ -1,3 +1,9 @@
+## 2.18.0 (December 10, 2026)
+
+FEATURES:
+- Add the optional `backup_region` attribute to `timescale_service` to manage cross-region backups. Setting it enables cross-region backups, changing it moves them to the new region, and removing it disables them.
+
+
 ## 2.17.0 (December 8, 2026)
 
 BUG FIXES:

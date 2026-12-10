@@ -323,11 +323,12 @@ func (c *Client) GetSSHTunnelConfig(ctx context.Context, sshTunnelID string) (*S
 	return resp.Data.Connectors.GetSSHTunnelConfig.SSHTunnelConfig, nil
 }
 
-func (c *Client) CreatePgSrcConfig(ctx context.Context, name, connectionString, sshTunnelID string) (*PgSrcConfig, error) {
+func (c *Client) CreatePgSrcConfig(ctx context.Context, serviceID, name, connectionString, sshTunnelID string) (*PgSrcConfig, error) {
 	tflog.Trace(ctx, "Client.CreatePgSrcConfig")
 
 	variables := map[string]any{
 		"projectId":        c.projectID,
+		"serviceId":        serviceID,
 		"name":             name,
 		"connectionString": connectionString,
 	}

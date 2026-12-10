@@ -16,8 +16,7 @@
             id
             accountId
             regionCode
-            cidr
-            cidrBlocks
+                        cidrBlocks
           }
           errorMessage
           status

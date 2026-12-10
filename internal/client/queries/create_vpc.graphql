@@ -21,7 +21,6 @@ mutation CreateVPC($projectId: ID!, $name: String!, $cidr: String!, $regionCode:
                 id
                 accountId
                 regionCode
-                cidr
             }
             errorMessage
             status

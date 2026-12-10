@@ -2,4 +2,4 @@
 [tools]
 go            = "1.27.4"
 terraform     = "1.17.3"
-golangci-lint = "2.13.1"
+golangci-lint = "2.15.0"

@@ -63,7 +63,7 @@ output "products_list" {
 
 Read-Only:
 
-- `description` (String)
+- `description` (String, Deprecated)
 - `id` (String)
 - `name` (String)
 - `plans` (Attributes List) (see [below for nested schema](#nestedatt--products--plans))

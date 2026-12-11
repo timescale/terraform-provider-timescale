@@ -8,10 +8,9 @@ import (
 )
 
 type Product struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Description string  `json:"description"`
-	Plans       []*Plan `json:"plans"`
+	ID    string  `json:"id"`
+	Name  string  `json:"name"`
+	Plans []*Plan `json:"plans"`
 }
 
 type Plan struct {

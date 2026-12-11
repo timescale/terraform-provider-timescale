@@ -23,12 +23,8 @@ mutation CreateService($projectId: ID!, $name: String!, $type: Type!, $resourceC
             vpcId
             spec {
                 ... on TimescaleDBServiceSpec {
-                    hostname
                     username
-                    port
                     defaultDBName
-                    poolerHostName
-                    poolerPort
                     connectionPoolerEnabled
                 }
             }

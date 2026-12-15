@@ -37,7 +37,6 @@ type PeeringConnection struct {
 type PeerVPC struct {
 	ID         string   `json:"id"`
 	CIDRBlocks []string `json:"cidrBlocks"`
-	CIDR       string   `json:"cidr"`
 	AccountID  string   `json:"accountId"`
 	RegionCode string   `json:"regionCode"`
 }

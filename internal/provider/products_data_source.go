@@ -75,9 +75,10 @@ func (d *productsDataSource) Read(ctx context.Context, _ datasource.ReadRequest,
 			continue
 		}
 		productState := productsModel{
-			ID:          types.StringValue(product.ID),
-			Name:        types.StringValue(product.Name),
-			Description: types.StringValue(product.Description),
+			ID:   types.StringValue(product.ID),
+			Name: types.StringValue(product.Name),
+			// The API no longer populates the product description; keep the attribute, always empty.
+			Description: types.StringValue(""),
 		}
 
 		for _, plan := range product.Plans {
@@ -132,7 +133,8 @@ func (d *productsDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 							Computed: true,
 						},
 						"description": schema.StringAttribute{
-							Computed: true,
+							Computed:           true,
+							DeprecationMessage: "The product description is no longer provided by the API and is always empty. It will be removed in a future major version.",
 						},
 						"plans": schema.ListNestedAttribute{
 							Computed: true,

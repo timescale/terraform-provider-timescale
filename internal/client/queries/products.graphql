@@ -2,7 +2,6 @@ query GetProducts($projectId: ID!) {
     orbProducts(projectId: $projectId) {
         id
         name
-        description
         plans {
             productId
             price

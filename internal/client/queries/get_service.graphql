@@ -13,12 +13,8 @@ query GetService($projectId: ID!, $serviceId: ID!) {
         regionCode
         spec {
             ... on TimescaleDBServiceSpec {
-                hostname
                 username
-                port
                 defaultDBName
-                poolerHostName
-                poolerPort
                 connectionPoolerEnabled
                 metricExporterUuid
                 genericExporterID
@@ -38,8 +34,6 @@ query GetService($projectId: ID!, $serviceId: ID!) {
         }
         created
         vpcEndpoint {
-            host
-            port
             vpcId
         }
         forkedFromId {

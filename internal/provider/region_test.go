@@ -42,3 +42,25 @@ func TestErrUnsupportedRegionFormat(t *testing.T) {
 		t.Errorf("ErrUnsupportedRegion format = %q, want %q", result, expected)
 	}
 }
+
+func TestIsGCPRegion(t *testing.T) {
+	tests := []struct {
+		region   string
+		expected bool
+	}{
+		{"gcp-europe-west1", true},
+		{"gcp-us-central1", true},
+		{"us-east-1", false},
+		{"az-eastus", false},
+		{"europe-west1", false},
+		{"", false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.region, func(t *testing.T) {
+			if got := isGCPRegion(tt.region); got != tt.expected {
+				t.Errorf("isGCPRegion(%q) = %v, want %v", tt.region, got, tt.expected)
+			}
+		})
+	}
+}

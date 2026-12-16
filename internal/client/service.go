@@ -17,6 +17,7 @@ type Service struct {
 	Name                string               `json:"name"`
 	Status              string               `json:"status"`
 	RegionCode          string               `json:"regionCode"`
+	ServicePlan         string               `json:"servicePlan"`
 	Paused              bool                 `json:"paused"`
 	ServiceSpec         ServiceSpec          `json:"spec"`
 	Resources           []ResourceSpec       `json:"resources"`
@@ -84,6 +85,8 @@ type CreateServiceRequest struct {
 
 	EnableConnectionPooler bool
 	EnvironmentTag         string
+	// ServicePlan is the GraphQL ServicePlan (PAID or FLUID). Empty lets the API pick PAID.
+	ServicePlan string
 }
 
 type ForkConfig struct {
@@ -173,6 +176,9 @@ func (c *Client) CreateService(ctx context.Context, request CreateServiceRequest
 	}
 	if request.EnvironmentTag != "" {
 		variables["environmentTag"] = request.EnvironmentTag
+	}
+	if request.ServicePlan != "" {
+		variables["servicePlan"] = request.ServicePlan
 	}
 	req := map[string]interface{}{
 		"operationName": "CreateService",

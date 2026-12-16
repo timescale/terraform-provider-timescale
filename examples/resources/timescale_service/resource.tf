@@ -97,3 +97,13 @@ resource "timescale_service" "with_backup_region" {
   region_code   = "us-east-1"
   backup_region = "eu-central-1"
 }
+
+# Fluid service in a GCP region. GCP regions only run FLUID services.
+# A FLUID service has 8 GB of memory per CPU and no connection pooler.
+resource "timescale_service" "gcp_fluid" {
+  name        = "gcp-fluid"
+  platform    = "FLUID"
+  milli_cpu   = 250
+  memory_gb   = 2
+  region_code = "gcp-europe-west1"
+}

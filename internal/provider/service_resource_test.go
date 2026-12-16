@@ -46,6 +46,7 @@ func TestServiceResource_Default_Success(t *testing.T) {
 					resource.TestCheckResourceAttr("timescale_service.resource", "milli_cpu", "500"),
 					resource.TestCheckResourceAttr("timescale_service.resource", "memory_gb", "2"),
 					resource.TestCheckResourceAttr("timescale_service.resource", "region_code", "us-east-1"),
+					resource.TestCheckResourceAttr("timescale_service.resource", "platform", "STANDARD"),
 					resource.TestCheckResourceAttr("timescale_service.resource", "ha_replicas", "0"),
 					resource.TestCheckResourceAttr("timescale_service.resource", "sync_replicas", "0"),
 					resource.TestCheckResourceAttr("timescale_service.resource", "connection_pooler_enabled", "false"),
@@ -419,6 +420,75 @@ func TestServiceResource_HA_Validation(t *testing.T) {
 					ResourceName: "resource",
 				}).WithHAReplicasCount(0).WithEnableHAReplica(true)),
 				ExpectError: regexp.MustCompile("cannot set enable_ha_replica as true together with ha_replicas = 0"),
+			},
+		},
+	})
+}
+
+func TestServiceResource_Platform_Validation(t *testing.T) {
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		PreCheck:                 func() { testAccPreCheck(t) },
+		Steps: []resource.TestStep{
+			{
+				Config: providerConfig + `
+resource "timescale_service" "gcp_standard" {
+  name        = "tf-gcp-standard"
+  milli_cpu   = 500
+  memory_gb   = 2
+  region_code = "gcp-europe-west1"
+}`,
+				ExpectError: regexp.MustCompile(`GCP\s+regions\s+only\s+run\s+FLUID\s+services`),
+			},
+			{
+				Config: providerConfig + `
+resource "timescale_service" "gcp_vpc" {
+  name        = "tf-gcp-vpc"
+  platform    = "FLUID"
+  milli_cpu   = 250
+  memory_gb   = 2
+  region_code = "gcp-europe-west1"
+  vpc_id      = 1
+}`,
+				ExpectError: regexp.MustCompile(`vpc_id\s+is\s+not\s+available\s+in\s+GCP\s+region`),
+			},
+			{
+				Config: providerConfig + `
+resource "timescale_service" "fluid_defaults" {
+  name     = "tf-fluid-defaults"
+  platform = "FLUID"
+}`,
+				ExpectError: regexp.MustCompile(`milli_cpu\s+and\s+memory_gb\s+must\s+be\s+set\s+for\s+a\s+FLUID\s+service`),
+			},
+			{
+				Config: providerConfig + `
+resource "timescale_service" "fluid_ratio" {
+  name      = "tf-fluid-ratio"
+  platform  = "FLUID"
+  milli_cpu = 500
+  memory_gb = 2
+}`,
+				ExpectError: regexp.MustCompile(`FLUID\s+service\s+has\s+8\s+GB\s+of\s+memory\s+per\s+CPU`),
+			},
+			{
+				Config: providerConfig + `
+resource "timescale_service" "fluid_pooler" {
+  name                      = "tf-fluid-pooler"
+  platform                  = "FLUID"
+  milli_cpu                 = 250
+  memory_gb                 = 2
+  connection_pooler_enabled = true
+}`,
+				ExpectError: regexp.MustCompile(`connection_pooler_enabled\s+is\s+not\s+available\s+for\s+FLUID\s+services`),
+			},
+			{
+				Config: providerConfig + `
+resource "timescale_service" "standard_ratio" {
+  name      = "tf-standard-ratio"
+  milli_cpu = 250
+  memory_gb = 2
+}`,
+				ExpectError: regexp.MustCompile(`STANDARD\s+service\s+has\s+4\s+GB\s+of\s+memory\s+per\s+CPU`),
 			},
 		},
 	})

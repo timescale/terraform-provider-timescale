@@ -142,6 +142,10 @@ func (r *vpcResource) Create(ctx context.Context, req resource.CreateRequest, re
 		)
 		return
 	}
+	if isGCPRegion(plan.RegionCode.ValueString()) {
+		resp.Diagnostics.AddError(ErrVPCCreate, fmt.Sprintf(ErrGCPNoVPC, plan.RegionCode.ValueString()))
+		return
+	}
 	if plan.CIDR.IsNull() {
 		resp.Diagnostics.AddError(ErrVPCCreate, "CIDR is required")
 		return

@@ -71,3 +71,22 @@ resource "timescale_log_exporter" "test" {
 		},
 	})
 }
+
+func TestAccVPCResource_UnsupportedGCPRegion(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: providerConfig + `
+resource "timescale_vpcs" "test" {
+  name        = "test-vpc-gcp"
+  cidr        = "10.0.0.0/16"
+  region_code = "gcp-europe-west1"
+}
+`,
+				ExpectError: regexp.MustCompile(`VPCs\s+and\s+VPC\s+peering\s+are\s+not\s+available\s+on\s+GCP`),
+			},
+		},
+	})
+}

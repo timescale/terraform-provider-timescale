@@ -29,13 +29,13 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 
 	tsClient "github.com/timescale/terraform-provider-timescale/internal/client"
-	multiplyvalidator "github.com/timescale/terraform-provider-timescale/internal/utils"
 )
 
 // Ensure provider defined types fully satisfy framework interfaces.
 var _ resource.Resource = &serviceResource{}
 var _ resource.ResourceWithImportState = &serviceResource{}
 var _ resource.ResourceWithModifyPlan = &serviceResource{}
+var _ resource.ResourceWithValidateConfig = &serviceResource{}
 
 const (
 	ErrCreateTimeout              = "Error waiting for service creation"
@@ -50,13 +50,25 @@ const (
 	errHAFieldConflict2           = "cannot set enable_ha_replica as true together with ha_replicas = 0"
 	errSyncReplicaInvalidConfig   = "sync_replicas can only be 1 when ha_replicas = 2"
 	errReadReplicaNodesWithoutSrc = "read_replica_nodes can only be set when read_replica_source is specified"
+	errFluidNeedsCompute          = "milli_cpu and memory_gb must be set for a FLUID service: the defaults are STANDARD sizes"
+	errFluidNoPooler              = "connection_pooler_enabled is not available for FLUID services"
+	errGCPNeedsFluid              = "region %s is a GCP region: set platform = \"FLUID\", GCP regions only run FLUID services"
+	errGCPNoVPC                   = "vpc_id is not available in GCP region %s"
+	errReplicaPlatform            = "the read replica source is a FLUID service: set platform = \"FLUID\" and milli_cpu and memory_gb on the read replica"
 	DefaultMilliCPU               = 500
 	DefaultMemoryGB               = 2
+
+	PlatformStandard = "STANDARD"
+	PlatformFluid    = "FLUID"
+
+	// Memory per CPU: STANDARD services have 4 GB per CPU, FLUID services 8 GB per CPU.
+	standardMilliCPUPerGB = 250
+	fluidMilliCPUPerGB    = 125
 )
 
 var (
-	memorySizes   = []int64{2, 4, 8, 16, 32, 64, 128, 192, 256}
-	milliCPUSizes = []int64{500, 1000, 2000, 4000, 8000, 16000, 32000, 48000, 64000}
+	memorySizes   = []int64{2, 4, 8, 16, 32, 64, 128, 192, 256, 384, 512}
+	milliCPUSizes = []int64{250, 500, 1000, 2000, 4000, 8000, 16000, 32000, 48000, 64000}
 )
 
 func NewServiceResource() resource.Resource {
@@ -87,6 +99,7 @@ type serviceResourceModel struct {
 	PoolerPort              types.Int64    `tfsdk:"pooler_port"`
 	Username                types.String   `tfsdk:"username"`
 	RegionCode              types.String   `tfsdk:"region_code"`
+	Platform                types.String   `tfsdk:"platform"`
 	EnableHAReplica         types.Bool     `tfsdk:"enable_ha_replica"`
 	HAReplicas              types.Int64    `tfsdk:"ha_replicas"`
 	SyncReplicas            types.Int64    `tfsdk:"sync_replicas"`
@@ -114,9 +127,10 @@ func (r *serviceResource) Schema(ctx context.Context, _ resource.SchemaRequest, 
 	resp.Schema = schema.Schema{
 		// This description is used by the documentation generator and the language server.
 		MarkdownDescription: `A Service is a TimescaleDB instance.
-Supported providers: AWS and Azure, though there's no VPC support yet on Azure.
+Supported providers: AWS, Azure and GCP, though there's no VPC support yet on Azure and GCP.
 AWS and Azure region naming is official, with the caveat that Azure regions
 have the prefix "az-" before, such as az-eastus2 or az-westeurope.
+GCP regions have the prefix "gcp-", such as gcp-europe-west1, and only run FLUID services: set platform = "FLUID".
 
 Please note that when updating the vpc_id attribute, it is possible to encounter a "no Endpoint for that service id exists" error. 
 The change has been taken into account but must still be propagated. You can run "terraform refresh" shortly to get the updated data.`,
@@ -147,9 +161,6 @@ The change has been taken into account but must still be propagated. You can run
 				Default:             int64default.StaticInt64(DefaultMilliCPU),
 				Validators: []validator.Int64{
 					int64validator.OneOf(milliCPUSizes...),
-					multiplyvalidator.EqualToMultipleOf(250, path.Expressions{
-						path.MatchRoot("memory_gb"),
-					}...),
 				},
 			},
 			"enable_ha_replica": schema.BoolAttribute{
@@ -339,6 +350,20 @@ The change has been taken into account but must still be propagated. You can run
 					stringplanmodifier.RequiresReplace(),
 				},
 			},
+			"platform": schema.StringAttribute{
+				MarkdownDescription: "The storage platform the service runs on: `STANDARD` or `FLUID`. " +
+					"GCP regions only run `FLUID` services. When unset, the API creates a `STANDARD` service. " +
+					"A `FLUID` service has 8 GB of memory per CPU (for example `milli_cpu = 250` with `memory_gb = 2`), " +
+					"needs `milli_cpu` and `memory_gb` set, and has no connection pooler. Changing it replaces the service.",
+				Description: "The storage platform the service runs on: STANDARD or FLUID. GCP regions only run FLUID services. Changing it replaces the service.",
+				Optional:    true,
+				Computed:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.RequiresReplace(),
+				},
+				Validators: []validator.String{stringvalidator.OneOf(PlatformStandard, PlatformFluid)},
+			},
 			"vpc_id": schema.Int64Attribute{
 				Description:         `The VpcID this service is tied to, only supported in AWS for now.`,
 				MarkdownDescription: `The VpcID this service is tied to, only supported in AWS for now.`,
@@ -424,6 +449,85 @@ func (r *serviceResource) Configure(ctx context.Context, req resource.ConfigureR
 	r.client = client
 }
 
+// ValidateConfig checks the rules that depend on the platform and the region.
+func (r *serviceResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var cfg serviceResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &cfg)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(validatePlatformConfig(cfg)...)
+}
+
+func validatePlatformConfig(cfg serviceResourceModel) diag.Diagnostics {
+	var diags diag.Diagnostics
+	fluid := cfg.Platform.ValueString() == PlatformFluid
+
+	if region := cfg.RegionCode.ValueString(); isGCPRegion(region) {
+		if !cfg.Platform.IsUnknown() && !fluid {
+			diags.AddAttributeError(path.Root("platform"), ErrInvalidAttribute, fmt.Sprintf(errGCPNeedsFluid, region))
+		}
+		if !cfg.VpcID.IsNull() {
+			diags.AddAttributeError(path.Root("vpc_id"), ErrInvalidAttribute, fmt.Sprintf(errGCPNoVPC, region))
+		}
+	}
+
+	if fluid && cfg.ConnectionPoolerEnabled.ValueBool() {
+		diags.AddAttributeError(path.Root("connection_pooler_enabled"), ErrInvalidAttribute, errFluidNoPooler)
+	}
+
+	milliCPU, memoryGB := cfg.MilliCPU, cfg.MemoryGB
+	if cfg.Platform.IsUnknown() || milliCPU.IsUnknown() || memoryGB.IsUnknown() {
+		return diags
+	}
+	if fluid {
+		if milliCPU.IsNull() || memoryGB.IsNull() {
+			diags.AddAttributeError(path.Root("milli_cpu"), ErrInvalidAttribute, errFluidNeedsCompute)
+			return diags
+		}
+		if milliCPU.ValueInt64() != fluidMilliCPUPerGB*memoryGB.ValueInt64() {
+			diags.AddAttributeError(path.Root("milli_cpu"), ErrInvalidAttribute, fmt.Sprintf(
+				"a FLUID service has 8 GB of memory per CPU: milli_cpu must be memory_gb * %d, got milli_cpu = %d and memory_gb = %d",
+				fluidMilliCPUPerGB, milliCPU.ValueInt64(), memoryGB.ValueInt64()))
+		}
+		return diags
+	}
+	if milliCPU.IsNull() {
+		return diags
+	}
+	if memoryGB.IsNull() {
+		diags.AddAttributeError(path.Root("memory_gb"), ErrInvalidAttribute, "memory_gb must be set together with milli_cpu")
+		return diags
+	}
+	if milliCPU.ValueInt64() != standardMilliCPUPerGB*memoryGB.ValueInt64() {
+		diags.AddAttributeError(path.Root("milli_cpu"), ErrInvalidAttribute, fmt.Sprintf(
+			"a STANDARD service has 4 GB of memory per CPU: milli_cpu must be memory_gb * %d, got milli_cpu = %d and memory_gb = %d. "+
+				"For 8 GB per CPU, set platform = \"FLUID\"",
+			standardMilliCPUPerGB, milliCPU.ValueInt64(), memoryGB.ValueInt64()))
+	}
+	return diags
+}
+
+// servicePlanForPlatform maps the platform attribute to the GraphQL ServicePlan.
+// An empty result lets the API choose.
+func servicePlanForPlatform(platform types.String) string {
+	switch platform.ValueString() {
+	case PlatformFluid:
+		return "FLUID"
+	case PlatformStandard:
+		return "PAID"
+	default:
+		return ""
+	}
+}
+
+func platformFromServicePlan(servicePlan string) types.String {
+	if servicePlan == "FLUID" {
+		return types.StringValue(PlatformFluid)
+	}
+	return types.StringValue(PlatformStandard)
+}
+
 func validateHAConfiguration(plan serviceResourceModel) error {
 	haReplicas := plan.HAReplicas.ValueInt64()
 	syncReplicas := plan.SyncReplicas.ValueInt64()
@@ -485,6 +589,7 @@ func (r *serviceResource) Create(ctx context.Context, req resource.CreateRequest
 		SyncReplicaCount:       strconv.FormatInt(syncReplicaCount, 10),
 		EnableConnectionPooler: plan.ConnectionPoolerEnabled.ValueBool(),
 		EnvironmentTag:         plan.EnvironmentTag.ValueString(),
+		ServicePlan:            servicePlanForPlatform(plan.Platform),
 	}
 
 	readReplicaSource := plan.ReadReplicaSource.ValueString()
@@ -679,6 +784,10 @@ func (r *serviceResource) validateCreateReadReplicaRequest(ctx context.Context, 
 	}
 	if (!plan.EnableHAReplica.IsNull() && plan.EnableHAReplica.ValueBool()) || (!plan.HAReplicas.IsNull() && plan.HAReplicas.ValueInt64() > 0) {
 		return errors.New(errReplicaWithHA)
+	}
+	// The default compute sizes are STANDARD sizes, so a replica of a FLUID service needs them set explicitly.
+	if primary.ServicePlan == "FLUID" && plan.Platform.ValueString() != PlatformFluid {
+		return errors.New(errReplicaPlatform)
 	}
 	return nil
 }
@@ -1218,6 +1327,7 @@ func serviceToResource(diag diag.Diagnostics, s *tsClient.Service, state service
 		MemoryGB:                types.Int64Value(s.Resources[0].Spec.MemoryGB),
 		Username:                types.StringValue(s.ServiceSpec.Username),
 		RegionCode:              types.StringValue(s.RegionCode),
+		Platform:                platformFromServicePlan(s.ServicePlan),
 		Timeouts:                state.Timeouts,
 		HAReplicas:              haReplicas,
 		SyncReplicas:            types.Int64Value(syncReplicaCount),

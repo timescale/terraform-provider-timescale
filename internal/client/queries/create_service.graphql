@@ -1,6 +1,6 @@
 mutation CreateService($projectId: ID!, $name: String!, $type: Type!, $resourceConfig:
     ResourceConfig, $regionCode: String!, $vpcId: ID, $forkConfig: ForkConfig, 
-    $enableConnectionPooler: Boolean, $environmentTag:ServiceEnvironment) {
+    $enableConnectionPooler: Boolean, $environmentTag:ServiceEnvironment, $servicePlan: ServicePlan) {
     createService(data:{
         projectId:$projectId,
         name:$name,
@@ -10,7 +10,8 @@ mutation CreateService($projectId: ID!, $name: String!, $type: Type!, $resourceC
         forkConfig:$forkConfig,
         enableConnectionPooler: $enableConnectionPooler,
         vpcId: $vpcId,
-        environmentTag: $environmentTag
+        environmentTag: $environmentTag,
+        servicePlan: $servicePlan
     }){
         initialPassword
         service {
@@ -45,6 +46,7 @@ mutation CreateService($projectId: ID!, $name: String!, $type: Type!, $resourceC
                 }
             }
             regionCode
+            servicePlan
             metadata {
                 environment
             }
